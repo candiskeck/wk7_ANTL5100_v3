@@ -47,14 +47,16 @@ merged["INCIDENT_DATE"] = pd.to_datetime(merged["INCIDENT_DATE"], errors='coerce
 # ---------- DASH APP ----------
 app = Dash(__name__)
 
+# Layout for the Dash app
 app.layout = html.Div([
-    html.H1("FAA Bird Strike Dashboard", style={'textAlign':'center'}),
+    html.H1("FAA Bird Strike Dashboard", style={'textAlign': 'center'}),
     html.Label("Select Airport:"),
     dcc.Dropdown(
         id='airport-dropdown',
         options=[{'label': name, 'value': aid} for name, aid in zip(airport_summary['AIRPORT'], airport_summary['AIRPORT_ID'])],
         value=airport_summary['AIRPORT_ID'].iloc[0]
     ),
+    # Map, Time Series, and Damage Bar graphs
     dcc.Graph(id='airport-map'),
     dcc.Graph(id='time-series'),
     dcc.Graph(id='damage-bar')
@@ -65,10 +67,15 @@ app.layout = html.Div([
     [Output('airport-map', 'figure'),
      Output('time-series', 'figure'),
      Output('damage-bar', 'figure')],
-    [Input('airport-dropdown', 'value')]
+    [Input('airport-dropdown', 'value'),
+     Input('airport-map', 'clickData')]  # Added map clickData as input
 )
-def update_dashboard(selected_airport):
-    # ---------- MAP ----------
+def update_dashboard(selected_airport, clickData):
+    # If there's a map click, use the clicked airport as the selected one
+    if clickData:
+        selected_airport = clickData['points'][0]['customdata'][0]
+
+    # ---------- MAP ---------- (Interactive map for airport selection)
     map_fig = px.scatter_geo(
         airport_summary,
         lat="LATITUDE_DEG",
@@ -81,8 +88,11 @@ def update_dashboard(selected_airport):
         scope="usa",
         title="FAA Airport Bird Strike Risk Score"
     )
+    # Add custom data for click events
+    map_fig.update_traces(customdata=airport_summary[["AIRPORT_ID"]])
 
     # ---------- TIME SERIES ----------
+    # Filter data for selected airport
     df_airport = merged[merged["AIRPORT_ID"] == selected_airport].dropna(subset=["INCIDENT_DATE"])
     time_fig = px.line(
         df_airport.groupby("INCIDENT_DATE").size().reset_index(name="COUNT"),
@@ -101,7 +111,7 @@ def update_dashboard(selected_airport):
     )
 
     return map_fig, time_fig, damage_fig
-import os
 
+# ---------- Run Server ----------
 if __name__ == '__main__':
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 8050)))
